@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         RO相場自動記録
 // @namespace    ro-price-logger
-// @version      1.8.0
+// @version      1.9.1
 // @description  RO公式ツールのアイテムページで、取引相場の自動記録・価格推移グラフ・エンチャント素材早引き(相場でコスト計算)と相場予想を行う
 // @match        https://rotool.gungho.jp/item/*
 // @run-at       document-idle
@@ -398,10 +398,12 @@
   const norm = s => clean(s).normalize('NFKC');
   const zen = s => num(String(s).normalize('NFKC'));
 
-  // 毎週火曜0時(日本時間)を過ぎたら、公式ページを取り直す。
+  // 毎週火曜のメンテ明け(日本時間の MAINT_END_HOUR 時)を過ぎたら、公式ページを取り直す。
+  // メンテ前に取り直すと、その週の更新が翌週まで反映されないため。
+  const MAINT_END_HOUR = 17;
   const weekStart = () => {
-    const j = new Date(Date.now() + 9 * 3600000);
-    return Date.UTC(j.getUTCFullYear(), j.getUTCMonth(), j.getUTCDate() - (j.getUTCDay() - 2 + 7) % 7) - 9 * 3600000;
+    const j = new Date(Date.now() + (9 - MAINT_END_HOUR) * 3600000); // 日本時間から区切りの時刻ぶん戻して、曜日を数える
+    return Date.UTC(j.getUTCFullYear(), j.getUTCMonth(), j.getUTCDate() - (j.getUTCDay() - 2 + 7) % 7) - (9 - MAINT_END_HOUR) * 3600000;
   };
   const gmGet = url => new Promise((ok, ng) => GM_xmlhttpRequest({
     method: 'GET', url, timeout: 30000,
@@ -411,7 +413,7 @@
 
   // 公式ページを「見出し単位のまとまり」に分け、装備名([1]など付きの名前)・素材(「名前 N個」)・本文を取り出す。
   // 表の行の先頭セルに装備名が1つだけある行は、その装備専用の素材(rowMats)として扱う。
-  const IDX_VER = 7; // buildEntriesの出力形式を変えたら上げる(古い保存データを自動で取り直す)
+  const IDX_VER = 9; // buildEntriesの出力形式を変えたら上げる(古い保存データを自動で取り直す)
   const NAME_RE = /[^\s「」、,]+\[\d\]/g;
   // 「[シャドウ] ○○」のように先頭に[タグ]が付く名前(末尾の[0]などは無いこともある)
   const TAG_RE = /\[[^\]\d\s][^\]\s]*\]\s?[^\s「」、,\[]+(?:\[\d\])?/g;
@@ -431,19 +433,63 @@
   // 条件の表(エンチャント手数料・成功率など)から、素材と条件を読む
   const ruleKey = lb => /手数料/.test(lb) ? '' : /精錬値/.test(lb) ? 'refine' : /超越段階/.test(lb) ? 'grade' : /グレード/.test(lb) ? 'gradeRank' : /成功率/.test(lb) ? 'rate' : /失敗時/.test(lb) ? 'fail' : /上書き/.test(lb) ? 'over' : '';
 
+  // 「対象アイテム | 対象箇所 | エンチャント効果(内容)」の表を、装備名ごとの { スロット名: [エンチャ名…] } にして into へ足す。
+  // 装備名や対象箇所は rowspan で複数行にまたがるので、いったんマス目に展開してから読む。
+  const cellLines = c => {
+    const x = c.cloneNode(true);
+    x.querySelectorAll('br').forEach(b => b.replaceWith('\n'));
+    return x.textContent.split('\n').map(clean).filter(Boolean);
+  };
+  const splitList = t => t.match(/(?:[^、(（)）]|[(（][^)）]*[)）]?|[)）])+/g) || [];
+  function readSlots(table, into) {
+    const grid = [];
+    [...table.querySelectorAll('tr')].forEach((tr, y) => {
+      grid[y] = grid[y] || [];
+      let x = 0;
+      [...tr.children].forEach(c => {
+        while (grid[y][x]) x++;
+        for (let dy = 0; dy < (c.rowSpan || 1); dy++) for (let dx = 0; dx < (c.colSpan || 1); dx++) (grid[y + dy] = grid[y + dy] || [])[x + dx] = c;
+        x += c.colSpan || 1;
+      });
+    });
+    const hdr = (grid[0] || []).map(c => c ? clean(c.textContent) : '');
+    const ic = hdr.findIndex(h => /対象アイテム/.test(h));
+    const sc = hdr.findIndex(h => /対象箇所|対象スロット/.test(h));
+    const cc = hdr.findIndex(h => /内容|効果/.test(h));
+    if (ic < 0 || sc < 0 || cc < 0) return [];
+    const found = [];
+    grid.slice(1).forEach(row => {
+      const i = row[ic], s = row[sc], c = row[cc];
+      if (!i || !s || !c || i === s || s === c) return;
+      const slot = cellLines(s).join(' ');
+      const list = cellLines(c).flatMap(t => /。/.test(t) ? [t] : splitList(t)).map(clean).filter(Boolean); // 説明文(。を含む)は区切らない
+      if (!slot || !list.length) return;
+      cellLines(i).forEach(line => {
+        const names = namesIn(line);
+        (names.length ? names : [norm(line)]).forEach(n => {
+          const slots = into[n] = into[n] || {};
+          const have = slots[slot] = slots[slot] || [];
+          list.forEach(v => { if (!have.includes(v)) have.push(v); });
+          found.push(n);
+        });
+      });
+    });
+    return found;
+  }
+
   function buildEntries(doc, family, pageUrl) {
     const root = doc.querySelector('#main3column') || doc.body;
-    const out = []; let h3 = '', h3id = '', h4 = '', intro = '', rules = {}, paras = [], tables = [], gMats = [], rowMats = {}, rowFees = {}, items = new Set(), segs = [];
+    const out = []; let h3 = '', h3id = '', h4 = '', intro = '', rules = {}, paras = [], tables = [], gMats = [], rowMats = {}, rowFees = {}, items = new Set(), segs = [], slots = {};
     const addMat = (arr, m) => { if (m && !arr.some(x => x.name === m.name)) arr.push(m); };
     const flush = () => {
-      const base = { fam: family, npc: h3, url: pageUrl + (h3id ? '#' + h3id : ''), title: h4, intro, text: paras.join('\n').slice(0, 1500), tables: tables.slice(0, 12) };
+      const base = { fam: family, npc: h3, url: pageUrl + (h3id ? '#' + h3id : ''), title: h4, intro, text: paras.join('\n').slice(0, 1500), tables: tables.filter(t => !/対象アイテム|部位種別/.test(t.name)).slice(0, 12) };
       if (items.size && (paras.length || tables.length)) {
         if (segs.length >= 2) {
           // 見出しの中に「条件の表→対象アイテムの表」の組が複数ある場合は、組ごとに別の項目にする
-          segs.forEach(sg => { if (sg.items.size) out.push(Object.assign({}, base, { rules: sg.rules, items: [...sg.items], mats: sg.mats, rowMats: {}, rowFees: {} })); });
-        } else out.push(Object.assign({}, base, { rules, items: [...items], mats: gMats, rowMats, rowFees }));
+          segs.forEach(sg => { if (sg.items.size) out.push(Object.assign({}, base, { text: paras.slice(0, sg.p0).concat(sg.notes).join('\n').slice(0, 1500), rules: sg.rules, items: [...sg.items], mats: sg.mats, slots: sg.slots, rowMats: {}, rowFees: {} })); });
+        } else out.push(Object.assign({}, base, { rules, items: [...items], mats: gMats, slots: Object.assign({}, slots, segs[0] && segs[0].slots), rowMats, rowFees }));
       }
-      paras = []; tables = []; gMats = []; rowMats = {}; rowFees = {}; items = new Set(); rules = {}; segs = [];
+      paras = []; tables = []; gMats = []; rowMats = {}; rowFees = {}; items = new Set(); rules = {}; segs = []; slots = {};
     };
     root.querySelectorAll('h3,h4,p,table').forEach(e => {
       const tag = e.tagName;
@@ -453,6 +499,7 @@
         if (e.closest('table')) return;
         const t = clean(e.textContent); if (!t) return;
         paras.push(t);
+        if (segs.length) segs[segs.length - 1].notes.push(t); // 組の中の注意書きは、その組だけに付ける
         const nt = t.normalize('NFKC');
         namesIn(t).forEach(n => items.add(n));
         nt.replace(/「([^」]+)」(?:を|×|x)?\s*(?:[0-9]+回につき)?\s*([0-9,]+)\s*個/g, (m, n, q) => { if (!/\[\d\]$/.test(n) && +q.replace(/,/g, '') > 0) addMat(gMats, { name: n, qty: +q.replace(/,/g, '') }); return m; });
@@ -496,10 +543,12 @@
         }
         const allRows = trs.map(tr => [...tr.children].map(x => clean(x.textContent)));
         // 「エンチャント手数料」「成功率」の行がある表 = 条件の表。ここから新しい組を始める
-        const isRule = allRows.some(r => r.length >= 2 && /手数料|成功率/.test(r[0]));
+        // 「手数料 | 対象アイテム」のように対象アイテムの列がある表は、条件の表ではなく直前の組の対象一覧
+        const isRule = allRows.some(r => r.length >= 2 && /手数料|成功率/.test(r[0])) && !allRows.some(r => r.some(c => /^対象アイテム$/.test(c)));
         let seg = null;
-        if (isRule) { seg = { mats: [], rules: {}, items: new Set() }; segs.push(seg); }
+        if (isRule) { seg = { mats: [], rules: {}, items: new Set(), slots: {}, p0: segs.length ? segs[0].p0 : paras.length, notes: [] }; segs.push(seg); }
         else if (segs.length) seg = segs[segs.length - 1];
+        readSlots(e, seg ? seg.slots : slots).forEach(n => { items.add(n); if (seg) seg.items.add(n); });
         trs.forEach(tr => {
           const cells = [...tr.children].map(x => clean(x.textContent));
           const names0 = (cells[0] || '').normalize('NFKC').match(NAME_RE) || [];
@@ -509,7 +558,8 @@
             if (key && val && !rules[key]) rules[key] = val;
             if (isRule && key && val && !seg.rules[key]) seg.rules[key] = val;
           }
-          cells.forEach(c => namesIn(c).forEach(n => { items.add(n); if (seg && !isRule) seg.items.add(n); }));
+          // <br> 区切りの装備名がくっつかないよう、セルは行ごとに分けてから名前を拾う
+          [...tr.children].flatMap(cellLines).forEach(c => namesIn(c).forEach(n => { items.add(n); if (seg && !isRule) seg.items.add(n); }));
           if (names0.length === 1 && mats.length) { const k = nameKey(names0[0]); rowMats[k] = rowMats[k] || mats; }
           else mats.forEach(m => { addMat(gMats, m); if (isRule) addMat(seg.mats, m); });
         });
@@ -521,9 +571,26 @@
     out.forEach(g => { if (g.npc && g.mats.length) byNpc[g.npc] = byNpc[g.npc] || g.mats; });
     out.forEach(g => { g.npcMats = g.mats.length ? [] : (byNpc[g.npc] || []); });
     return out;
-  }  async function getIndex(onStatus) {
+  }
+
+  // 保存サイズを減らすため、同じエンチャ一覧は lists にまとめ、各装備には番号だけを持たせて保存する。
+  const mapSlots = (entries, f) => entries.map(e => Object.assign({}, e, {
+    slots: Object.fromEntries(Object.entries(e.slots || {}).map(([item, m]) => [item, Object.fromEntries(Object.entries(m).map(([slot, v]) => [slot, f(v)]))]))
+  }));
+  const packIndex = idx => {
+    const lists = [], at = new Map();
+    const entries = mapSlots(idx.entries, list => {
+      const k = JSON.stringify(list);
+      if (!at.has(k)) at.set(k, lists.push(list) - 1);
+      return at.get(k);
+    });
+    return Object.assign({}, idx, { entries, lists });
+  };
+  const unpackIndex = p => p && p.lists ? { v: p.v, at: p.at, warns: p.warns, entries: mapSlots(p.entries, i => p.lists[i] || []) } : p;
+
+  async function getIndex(onStatus) {
     let idx = null;
-    try { idx = JSON.parse(GM_getValue('enchIdx', 'null')); } catch (e) { /* 壊れていたら取り直す */ }
+    try { idx = unpackIndex(JSON.parse(GM_getValue('enchIdx', 'null'))); } catch (e) { /* 壊れていたら取り直す */ }
     if (idx && idx.v === IDX_VER && idx.at >= weekStart()) return idx;
     if (onStatus) onStatus('公式ページから素材情報を取得中…');
     const entries = [], warns = [];
@@ -540,7 +607,7 @@
     await Promise.all([worker(), worker(), worker(), worker()]);
     if (!entries.length) { if (idx) return idx; throw new Error('公式ページを取得できませんでした'); }
     idx = { v: IDX_VER, at: Date.now(), entries, warns };
-    try { GM_setValue('enchIdx', JSON.stringify(idx)); } catch (e) { /* 容量超過でも今回は表示できる */ }
+    try { GM_setValue('enchIdx', JSON.stringify(packIndex(idx))); } catch (e) { /* 容量超過でも今回は表示できる */ }
     return idx;
   }
 
@@ -581,16 +648,20 @@
     const fig = sec.querySelector('figure.img-item'), desc = sec.querySelector('.description');
     const narrow = innerWidth <= 760;
     sec.style.display = 'grid';
-    sec.style.gridTemplateColumns = narrow ? 'max-content minmax(0,1fr)' : 'max-content minmax(300px,440px)';
+    // 説明の列は「折り返さない幅」まで広げるが、上限を付ける。装備職の一覧のような長い1行があると、
+    // 上限なし(max-content)では列が画面より広がり、素材欄がつぶれて横にはみ出していた(古代の王笏[1] など)。
+    sec.style.gridTemplateColumns = narrow ? 'fit-content(55%) minmax(0,1fr)' : 'fit-content(calc(100% - 330px)) minmax(300px,440px)';
     sec.style.justifyContent = 'center';
     sec.style.alignItems = 'start';
     sec.style.columnGap = narrow ? '8px' : '28px';
     if (fig) { fig.style.gridArea = '1 / 1'; fig.style.justifySelf = 'center'; }
-    if (desc) desc.style.gridArea = '2 / 1';
+    if (desc) { desc.style.gridArea = '2 / 1'; desc.style.minWidth = '0'; desc.style.overflowWrap = 'anywhere'; }
     const st = document.createElement('style');
     st.textContent = '#ro-enchant{grid-area:2 / 2;min-width:0;box-sizing:border-box;background:#fff;padding:8px 14px 12px}'
       + '@media (max-width:760px){#ro-enchant{padding:4px 6px 8px;font-size:11px}#ro-enchant h3{font-size:13px}#ro-enchant td{font-size:11px;padding:2px 2px}#ro-enchant td:nth-child(3){display:none}}'
-      + '#ro-enchant table{width:100%;border-collapse:collapse}#ro-enchant td{padding:2px 4px;border-bottom:1px solid #e5e5e5;font-size:13px}#ro-enchant td:not(:first-child){text-align:right;white-space:nowrap}';
+      + '#ro-enchant table{width:100%;border-collapse:collapse}#ro-enchant td{padding:2px 4px;border-bottom:1px solid #e5e5e5;font-size:13px}#ro-enchant td:not(:first-child){text-align:right;white-space:nowrap}'
+      + '#ro-enchant .ro-slot{border:1px solid #ddd;border-radius:4px;margin-top:4px;font-size:12px}#ro-enchant .ro-slot summary{cursor:pointer;padding:6px 8px;background:#f4f8fb}'
+      + '#ro-enchant .ro-slot ul{margin:0;padding:4px 8px;list-style:none}#ro-enchant .ro-slot li{padding:2px 0;border-bottom:1px solid #eee;overflow-wrap:anywhere}';
     document.head.appendChild(st);
     box = document.createElement('div');
     box.id = 'ro-enchant';
@@ -609,7 +680,7 @@
     const sec = box.parentElement;
     box.remove();
     ['display', 'gridTemplateColumns', 'justifyContent', 'alignItems', 'columnGap'].forEach(k => { sec.style[k] = ''; });
-    sec.querySelectorAll('figure.img-item,.description').forEach(e => { e.style.gridArea = ''; e.style.justifySelf = ''; });
+    sec.querySelectorAll('figure.img-item,.description').forEach(e => { e.style.gridArea = ''; e.style.justifySelf = ''; e.style.minWidth = ''; e.style.overflowWrap = ''; });
   };
   const yen = v => v == null ? '-' : (innerWidth <= 760 ? fmt(v) : Math.round(v).toLocaleString()) + 'z';
 
@@ -619,7 +690,7 @@
     try { idx = await getIndex(null); } catch (e) { return; }
     const hits = idx.entries.filter(e => e.items.some(n => { const nn = norm(n); return nn === me || (/\[\d\]$/.test(nn) ? !/\[\d\]$/.test(me) && baseName(nn) === mb : nn === mb); }))
       // 「シリーズとは?」のような、素材も条件も書かれていないまとまりは出さない
-      .filter(e => (e.mats || []).length || (e.npcMats || []).length || Object.keys(e.rowMats || {}).length || Object.keys(e.rules || {}).length);
+      .filter(e => (e.mats || []).length || (e.npcMats || []).length || Object.keys(e.rowMats || {}).length || Object.keys(e.rules || {}).length || Object.keys(e.slots || {}).length);
     if (!hits.length) return; // 該当なしなら、元のレイアウトのまま何も足さない
     const box = enchantBox();
     if (!box) return;
@@ -691,6 +762,22 @@
         });
       } else {
         const n = document.createElement('div'); n.style.cssText = 'font-size:12px;color:#a60'; n.textContent = '公式ページに素材の記載が見つかりませんでした。公式ゲームガイドで確認してください。'; sec.appendChild(n);
+      }
+      // スロットごとに付けられるエンチャの一覧(アコーディオン)
+      const sk = Object.keys(h.slots || {}).find(k => norm(k) === me) || Object.keys(h.slots || {}).find(k => baseName(norm(k)) === mb);
+      if (sk) {
+        const head = document.createElement('div');
+        head.style.cssText = 'font-size:12px;font-weight:bold;margin-top:8px';
+        head.textContent = 'スロット別の付くエンチャ';
+        sec.appendChild(head);
+        Object.entries(h.slots[sk]).forEach(([slot, list]) => {
+          const d = document.createElement('details'); d.className = 'ro-slot';
+          const s = document.createElement('summary'); const kinds = list.filter(v => !/。/.test(v)).length; // 注意書き(。を含む文)は数えない
+          s.textContent = slot + (kinds ? ' ' + kinds + '種' : '');
+          const ul = document.createElement('ul');
+          list.forEach(v => { const li = document.createElement('li'); li.textContent = v; ul.appendChild(li); });
+          d.append(s, ul); sec.appendChild(d);
+        });
       }
       const mine = h.tables.find(x => norm(x.name) === me) || h.tables.find(x => baseName(norm(x.name)) === mb);
       if (mine) {
