@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         RO相場自動記録
 // @namespace    ro-price-logger
-// @version      1.9.2
+// @version      1.9.3
 // @description  RO公式ツールのアイテムページで、取引相場の自動記録・価格推移グラフ・エンチャント素材早引き(相場でコスト計算)と相場予想を行う
 // @match        https://rotool.gungho.jp/item/*
 // @run-at       document-idle
@@ -394,8 +394,45 @@
     ['セプルクルム・ホノリス', 'https://ragnarokonline.gungho.jp/gameguide/system/expand-item/sepulchrum-honoris.html'],
     ['エントワインドマジカル', 'https://ragnarokonline.gungho.jp/gameguide/system/expand-item/tangled-magic.html'],
     ['特異点 タナトスタワー', 'https://ragnarokonline.gungho.jp/gameguide/system/expand-item/singularity-thanatos-tower.html'],
-    ['深淵の回廊', 'https://ragnarokonline.gungho.jp/special/corridor-of-the-abyss/data/']
+    ['深淵の回廊', 'https://ragnarokonline.gungho.jp/special/corridor-of-the-abyss/data/'],
+    // ここから下は、素材の書き方が決まっていないページ。表を装備ごとの行・効果の一覧として読む(buildInfo)
+    ['スロットエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/slot-enchant-item.html'],
+    ['ヒドゥンスロットエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/hidden-slot-enchant-item.html'],
+    ['トリプルヒドゥンスロットエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/triple-hidden-slot-enchant.html'],
+    ['トリプルヒドゥンスロットエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/triple-hidden-slot-enchant-item.html'],
+    ['クリスエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/kris-enchant.html'],
+    ['モーラエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/mora-enchant.html'],
+    ['モーラエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/mora-enchant-item.html'],
+    ['アーティファクトエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/artifact-enchant-item.html'],
+    ['アイテムエクスチェンジ', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/item-exchange.html'],
+    ['エクセリオンエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/excelion-enchant.html'],
+    ['マヌクエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/manuk-enchant.html'],
+    ['マヌクエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/manuk-enchant-item.html'],
+    ['マクスウェルのサービス', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/maxwell-service.html'],
+    ['刻印エンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/lova-collabo.html'],
+    ['マランエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/malangdo-enchant-item.html'],
+    ['エクスエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/ex-enchant.html'],
+    ['ニーヴエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/neev-enchant.html'],
+    ['ロックリッジエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/rockridge.html'],
+    ['熱狂信徒エンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/believers-enchant.html'],
+    ['リペアメモリーエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/repair_memory-enchant.html'],
+    ['イリュージョンエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/illusion-enchant.html'],
+    ['イルシオンエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/ilusion-enchant.html'],
+    ['時空ブーツ', 'https://ragnarokonline.gungho.jp/gameguide/system/expand-item/glastheim.html'],
+    ['覚醒ローブ', 'https://ragnarokonline.gungho.jp/gameguide/system/expand-item/robeofawakening.html'],
+    ['ペルロック・飛行船', 'https://ragnarokonline.gungho.jp/gameguide/system/expand-item/robeofawakening/fly_felrock.html'],
+    ['レクイエム', 'https://ragnarokonline.gungho.jp/gameguide/system/expand-item/robeofawakening/requiem.html'],
+    ['襲撃者のローブ', 'https://ragnarokonline.gungho.jp/gameguide/system/expand-item/robeofawakening/assailants-robe.html'],
+    ['Y.S.F.0.1', 'https://ragnarokonline.gungho.jp/gameguide/system/expand-item/robeofawakening/ysf01.html'],
+    ['古びたシリーズ', 'https://ragnarokonline.gungho.jp/gameguide/system/expand-item/old-series.html'],
+    ['ウィキッド・ソリッド・プレジション', 'https://ragnarokonline.gungho.jp/gameguide/system/expand-item/fourth-weapon.html'],
+    ['フラッシュ武器', 'https://ragnarokonline.gungho.jp/gameguide/system/expand-item/f-ein-weapon.html'],
+    ['モカダス武器', 'https://ragnarokonline.gungho.jp/gameguide/system/expand-item/mocadas-weapon.html'],
+    ['フロンティア武器', 'https://ragnarokonline.gungho.jp/gameguide/system/expand-item/frontier-weapon.html'],
+    ['ディメンショナルブーツ', 'https://ragnarokonline.gungho.jp/gameguide/system/expand-item/dimensional-boots.html'],
+    ['クロノマキナ', 'https://ragnarokonline.gungho.jp/gameguide/system/expand-item/chrono-machina.html'],
   ];
+  const INFO_FAMS = new Set(SOURCES.slice(SOURCES.findIndex(s => s[0] === 'スロットエンチャント')).map(s => s[0]));
   const clean = s => String(s || '').replace(/\s+/g, ' ').trim();
   const norm = s => clean(s).normalize('NFKC');
   const zen = s => num(String(s).normalize('NFKC'));
@@ -415,7 +452,7 @@
 
   // 公式ページを「見出し単位のまとまり」に分け、装備名([1]など付きの名前)・素材(「名前 N個」)・本文を取り出す。
   // 表の行の先頭セルに装備名が1つだけある行は、その装備専用の素材(rowMats)として扱う。
-  const IDX_VER = 10; // buildEntriesの出力形式を変えたら上げる(古い保存データを自動で取り直す)
+  const IDX_VER = 11; // buildEntriesの出力形式を変えたら上げる(古い保存データを自動で取り直す)
   const NAME_RE = /[^\s「」、,]+\[\d\]/g;
   // 「[シャドウ] ○○」のように先頭に[タグ]が付く名前(末尾の[0]などは無いこともある)
   const TAG_RE = /\[[^\]\d\s][^\]\s]*\]\s?[^\s「」、,\[]+(?:\[\d\])?/g;
@@ -516,7 +553,194 @@
     return t.length >= 13 || /[「。]/.test(t) ? t : ''; // 「グループ1 ▼」のような短い見出しは本文にしない
   };
 
+  // ---- 装備ごとの素材の書き方が決まっていないページ(ニーヴ・スロット・マラン・アーティファクトなど) ----
+  // 表を「装備名の行」「◯×の表」「効果の一覧」に分けて、装備ごとに rowInfo(手数料・材料などの行)と
+  // slots(付くエンチャの一覧)を作る。素材の個数は読まず、公式の書き方のまま見せる。項目に info: true を付ける。
+  const gridOf = table => {
+    const grid = [];
+    [...table.querySelectorAll('tr')].forEach((tr, y) => {
+      grid[y] = grid[y] || [];
+      let x = 0;
+      [...tr.children].forEach(c => {
+        while (grid[y][x]) x++;
+        for (let dy = 0; dy < (c.rowSpan || 1); dy++) for (let dx = 0; dx < (c.colSpan || 1); dx++) (grid[y + dy] = grid[y + dy] || [])[x + dx] = c;
+        x += c.colSpan || 1;
+      });
+    });
+    return grid;
+  };
+  const MARK_RE = /^[◯○◎△×✕✖－ー\-―]$/;
+  // 公式の文章に「クリス」のように[1]なしで書かれている対象(装備名の表が無いページ)。装備ページの名前と([1]を除いて)照らし合わせる
+  const INFO_NAMES = { 'クリスエンチャント': ['クリス'], 'トリプルヒドゥンスロットエンチャント': ['野生のブーツ', '猛獣の鈴', '野生の尻尾', 'エルディカスティスの光'] };
+  function buildInfo(doc, family, pageUrl) {
+    const root = doc.querySelector('#main3column') || doc.body;
+    const sections = []; // 見出し(h3)ごとのまとまり
+    let sec = null, h3 = '', h3id = '', h4 = '', h5 = '';
+    const open = () => { sec = { npc: h3, id: h3id, title: [h4, h5].filter(Boolean).join(' / '), paras: [], items: new Set(), rowInfo: {}, slots: {}, effects: [], matrices: [], used: false }; sections.push(sec); };
+    open();
+    const pageEffRows = [], pageCats = {}, pageParts = {}, loose = new Set(INFO_NAMES[family] || []), pageParas = [], plain = [];
+    let lastItemSec = null;
+    const addInfo = (sc, n, label, value) => {
+      const v = clean(value).slice(0, 160); if (!v) return;
+      const arr = sc.rowInfo[n] = sc.rowInfo[n] || [];
+      if (arr.length < 8 && !arr.some(x => x[0] === label && x[1] === v)) arr.push([clean(label).slice(0, 30), v]);
+    };
+    // 「+9クロウソード[3]」のように精錬値が付いた名前は、精錬値をはずした名前にする
+    const itemsOfCell = c => cellLines(c).flatMap(l => namesIn(l.normalize('NFKC').replace(/(^|[^0-9A-Za-z])\+\d{1,2}(?=[^\d\s])/g, '$1')).filter(n => /\[\d\]$/.test(n)));
+    root.querySelectorAll('h3,h4,h5,p,table').forEach(e => {
+      const tag = e.tagName;
+      if (sec.items.size) lastItemSec = sec;
+      if (tag === 'H3') { h3 = clean(e.textContent); h3id = e.id || ''; h4 = ''; h5 = ''; open(); }
+      else if (tag === 'H4') { h4 = clean(e.textContent); h5 = ''; open(); }
+      else if (tag === 'H5') { h5 = clean(e.textContent); open(); }
+      else if (tag === 'P') {
+        if (e.closest('table')) return;
+        const t = clean(e.textContent); if (!t) return;
+        sec.paras.push(t); pageParas.push(t);
+        namesIn(t).forEach(n => loose.add(n));
+      } else {
+        const grid = gridOf(e), M = grid.map(r => r.map(c => c ? clean(c.textContent) : ''));
+        if (!M.length) return;
+        const names0 = M[0].some(t => namesIn(t).length);
+        // 見出しの行: <th> の行、または <th> が無くても「すべて埋まった3列以上で、一覧(、)を含まない」行
+        const th0 = grid[0].some(c => c && c.tagName === 'TH');
+        const hdr = !names0 && M.length > 1 && (th0 || (M[0].length >= 3 && M[0].every(t => t && !/、/.test(t)))) ? M[0] : null;
+        const body = hdr ? grid.slice(1) : grid;
+        const bodyM = hdr ? M.slice(1) : M;
+        const named = body.map(r => r.map(c => c ? itemsOfCell(c) : []));
+        const anyNames = named.some(r => r.some(ns => ns.length));
+        if (anyNames) {
+          // ◯×の表(行=装備・列=エンチャの種類)
+          const isMark = t => MARK_RE.test(t.normalize('NFKC'));
+          const marks = bodyM.reduce((a, r) => a + r.slice(1).filter(isMark).length, 0), cells = bodyM.reduce((a, r) => a + Math.max(0, r.length - 1), 0);
+          if (hdr && hdr.length >= 3 && cells && marks / cells > 0.8) {
+            const m = { cols: hdr, rows: [] };
+            body.forEach((r, y) => { const ns = named[y][0] || []; if (ns.length) m.rows.push({ names: ns, on: bodyM[y].map((t, j) => j > 0 && /^[◯○◎]$/.test(t.normalize('NFKC'))) }); ns.forEach(n => sec.items.add(n)); });
+            sec.matrices.push(m); return;
+          }
+          // 装備名の行(対象アイテム | 手数料 | 材料 …)
+          const seen = new Set();
+          const isRes = k => !!hdr && /成功|入手|結果|作成/.test(hdr[k] || '');
+          body.forEach((r, y) => {
+            const key = bodyM[y].join('\u0001'); if (seen.has(key)) return; seen.add(key);
+            const srcText = r.map((c, k) => (named[y][k] || []).length && !isRes(k) ? bodyM[y][k] : '').filter(Boolean)[0] || '';
+            r.forEach((c, j) => {
+              const ns = named[y][j] || []; if (!ns.length) return;
+              ns.forEach(n => {
+                sec.items.add(n);
+                // 成功アイテム・入手アイテムの側には、元になる装備を「元のアイテム」として付ける
+                if (isRes(j) && srcText) addInfo(sec, n, '元のアイテム', srcText);
+                r.forEach((c2, k) => {
+                  if (k === j || c2 === c) return;
+                  if ((named[y][k] || []).length && !isRes(k)) return; // 別の装備名が入った列は、この装備の情報ではない(一覧表で横に並んだだけ)
+                  if (isRes(j) && (named[y][k] || []).length) return;
+                  const t = bodyM[y][k]; if (!t || MARK_RE.test(t.normalize('NFKC'))) return;
+                  if (!hdr && /^[0-9]+$/.test(t.normalize('NFKC'))) return; // 見出しの無い表の数字だけのマスは意味が分からないので読まない
+                  addInfo(sec, n, hdr ? (hdr[k] || '') : '', t);
+                });
+              });
+            });
+          });
+          // 装備の種類や部位(カテゴリ)の列は、あとで効果の一覧と結びつける
+          if (hdr) hdr.forEach((h, k) => { if (/カテゴリ|装備部位|エンチャント部位/.test(h)) body.forEach((r, y) => { (named[y].flatMap(x => x)).forEach(n => { const t = bodyM[y][k]; if (t) { const o = (sec.cat = sec.cat || {}); o[n] = (o[n] || []).concat(t.split(/[、,，]/).map(clean).filter(Boolean)); } }); }); });
+          return;
+        }
+        // 装備名が1つも無い表 = 効果の一覧
+        if (!hdr && !bodyM.length) return;
+        const label = [h4, h5].filter(Boolean).join(' / ') || h3;
+        // 「カテゴリ | 1段階目 | 2段階目 …」
+        if (hdr && /カテゴリ|系列/.test(hdr[0]) && hdr.length >= 3) {
+          bodyM.forEach(r => { if (!r[0]) return; const o = pageCats[r[0]] = pageCats[r[0]] || {}; hdr.slice(1).forEach((h, j) => { if (r[j + 1] && h) o[h] = splitList(r[j + 1]).map(clean).filter(Boolean).slice(0, 60); }); });
+          sec.effects.push({ label: hdr[0] === 'カテゴリ' ? 'カテゴリの詳細' : hdr[0], list: [], skip: true });
+          return;
+        }
+        // 「エンチャント部位 | 対象スロット | 効果」
+        if (hdr && /^エンチャント部位$/.test(hdr[0]) && hdr.length >= 3) {
+          bodyM.forEach(r => { if (r[0] && r[1] && r[2]) { const o = pageParts[r[0]] = pageParts[r[0]] || {}; o[r[1]] = splitList(r[2]).map(clean).filter(Boolean).slice(0, 60); } });
+          sec.effects.push({ label, list: [], skip: true });
+          return;
+        }
+        // 「名前 | 効果」の行(ニーヴ・エナジーなど)。マトリクスの列と結びつけるために覚えておく
+        if (hdr && hdr.length >= 2 && /効果|内容/.test(hdr.join(' ')) && bodyM.every(r => r.length >= 2)) {
+          bodyM.forEach(r => { if (r[0] && r[1]) pageEffRows.push({ group: label, name: r[0], text: r.slice(1).filter(x => x && x !== r[0]).join(' ').slice(0, 160) }); });
+        }
+        // 効果の一覧ではなく、場所・必要素材などを書いた表(装備名は[1]なしで書かれている)は、あとで装備名が出てくる行を装備に結びつける
+        if (hdr && hdr.length >= 3 && !/効果|エンチャ|付与|ステータス|内容|能力|段階/.test(hdr.join(' ') + ' ' + label)) { plain.push({ hdr, rows: bodyM, label }); return; }
+        let list = [];
+        if (M.length >= 2 && /^(名前|エンチャント名)$/.test(M[0][0]) && /^(効果|内容)$/.test(M[1][0])) list = M[0].slice(1).map((t, j) => t ? t + (M[1][j + 1] ? ': ' + M[1][j + 1].slice(0, 100) : '') : '').filter(Boolean);
+        else {
+          const lines = [];
+          bodyM.forEach(r => { const cs = r.filter((t, j) => t && r.indexOf(t) === j); if (cs.length) lines.push(cs.length === 1 || cs.every(t => t.length <= 24) && cs.length > 3 ? cs : [cs.join(' : ').slice(0, 140)]); });
+          list = lines.flat();
+        }
+        list = list.map(t => t.slice(0, 140)).slice(0, 80);
+        const tgt = !sec.items.size && lastItemSec && lastItemSec.npc === sec.npc ? lastItemSec : sec;
+        if (list.length) tgt.effects.push({ label: (hdr && hdr[0] && hdr[0].length <= 24 && hdr.length <= 2 ? label + ' ' + hdr[0] : label).trim(), list });
+      }
+    });
+    // 効果の一覧のうち、カテゴリ・部位・◯×の表に結びつけたものは、装備ごとの一覧に入れて、そうでないものは全装備に共通で付ける
+    const effKey = s => norm(s).replace(/\s/g, '');
+    const pageText = pageParas.join('\n').slice(0, 600);
+    const out = [];
+    const shared = [];
+    sections.forEach(s => s.effects.forEach(f => { if (f.list.length) shared.push(f); }));
+    const sharedUsed = new Set();
+    const mk = (s, items) => {
+      const slots = {}, rowInfo = {};
+      items.forEach(n => {
+        const sl = {};
+        if (s.rowInfo[n]) rowInfo[n] = s.rowInfo[n];
+        // カテゴリ・部位から
+        ((s.cat && s.cat[n]) || []).forEach(ct => {
+          const c = pageCats[ct];
+          if (c) Object.entries(c).forEach(([st, l]) => { sl[ct + ' ' + st] = l; });
+          const p = pageParts[ct];
+          if (p) Object.entries(p).forEach(([st, l]) => { sl[st] = l; });
+        });
+        s.matrices.forEach(m => m.rows.forEach(r => { if (!r.names.includes(n)) return;
+          m.cols.forEach((h, j) => {
+            if (!r.on[j] || !h) return;
+            const hn = effKey(h), g = hn.replace(/[0-9０-９]+種$/, '');
+            let l = pageEffRows.filter(x => effKey(x.name) === hn).map(x => x.name + ': ' + x.text);
+            if (!l.length) l = pageEffRows.filter(x => g && effKey(x.group).startsWith(g)).map(x => x.name + ': ' + x.text);
+            sl[h] = l.length ? l.slice(0, 40) : ['可能'];
+          });
+        }));
+        if (Object.keys(sl).length) slots[n] = sl;
+      });
+      return { slots, rowInfo };
+    };
+    const allItems = [...new Set(sections.flatMap(s => [...s.items]))];
+    sections.forEach(s => {
+      const items = [...s.items]; if (!items.length) return;
+      const { slots, rowInfo } = mk(s, items);
+      items.forEach(n => {
+        const b = n.replace(/\[\d\]$/, ''); if (b.length < 3) return;
+        plain.forEach(p => p.rows.forEach(r => { if (!r.some(c => c.includes(b))) return; r.forEach((c, k) => { if (k < p.hdr.length && !c.includes(b) && c) { const v = clean(c).slice(0, 90), lb = clean(p.hdr[k]).slice(0, 30); const arr = rowInfo[n] = rowInfo[n] || []; if (arr.length < 8 && !arr.some(x => x[0] === lb && x[1] === v)) arr.push([lb, v]); } }); }));
+      });
+      const hasMatrix = s.matrices.length > 0;
+      out.push({ fam: family, npc: s.npc, url: pageUrl + (s.id ? '#' + s.id : ''), title: s.title, intro: '', text: s.paras.join('\n').slice(0, 800), tables: [], rules: {}, items, mats: [], npcMats: [], rowMats: {}, rowFees: {}, slots, rowInfo, info: true, slotLabel: hasMatrix ? '付けられるエンチャント' : '付くエンチャ' });
+    });
+    // 本文にだけ装備名が出てくるページ(モーラなど)と、効果の一覧は、ページ全体で1つの項目にまとめる
+    const inTables = new Set(out.flatMap(o => o.items));
+    const lo = [...loose].filter(n => !inTables.has(n));
+    const eff = shared.filter(f => !f.skip);
+    if (lo.length) {
+      const slots = {}; lo.forEach(n => { const sl = {}; eff.slice(0, 12).forEach(f => { sl[f.label || '効果'] = f.list; }); if (Object.keys(sl).length) slots[n] = sl; });
+      out.push({ fam: family, npc: '', url: pageUrl, title: '', intro: '', text: pageText, tables: [], rules: {}, items: lo, mats: [], npcMats: [], rowMats: {}, rowFees: {}, slots, rowInfo: {}, info: true, slotLabel: '付くエンチャ' });
+    }
+    // 効果の一覧は、同じまとまりにあるものをその装備に付ける。装備のまとまりがページに1つだけなら、ページ内の全部の一覧を付ける(カテゴリ・部位・◯×で結びつけた装備は除く)
+    const withItems = sections.filter(s => s.items.size);
+    if (!lo.length) withItems.forEach(s => {
+      const o = out.find(x => x.url === pageUrl + (s.id ? '#' + s.id : '') && x.title === s.title && x.items.length === s.items.size); if (!o) return;
+      const own = s.effects.filter(f => f.list.length), use = own.length ? own : (withItems.length === 1 ? eff : []);
+      o.items.forEach(n => { if (Object.keys(o.slots[n] || {}).length || !use.length) return; const sl = {}; use.slice(0, 12).forEach(f => { sl[f.label || '効果'] = f.list; }); o.slots[n] = sl; });
+    });
+    return out.filter(o => o.text || Object.keys(o.rowInfo).length || Object.values(o.slots).some(m => Object.keys(m).length));
+  }
+
   function buildEntries(doc, family, pageUrl) {
+    if (INFO_FAMS.has(family)) return buildInfo(doc, family, pageUrl);
     const root = doc.querySelector('#main3column') || doc.body;
     const out = []; let h3 = '', h3id = '', h4 = '', intro = '', rules = {}, paras = [], tables = [], gMats = [], rowMats = {}, rowFees = {}, items = new Set(), segs = [], slots = {};
     const pageMats = []; // 装備名の無いまとまりに書かれた素材(「やり方」の見出しにだけ素材が書かれ、対象装備は別の見出しにあるページ用)
@@ -751,7 +975,7 @@
     try { idx = await getIndex(null); } catch (e) { return; }
     const hits = idx.entries.filter(e => e.items.some(n => { const nn = norm(n); return nn === me || (/\[\d\]$/.test(nn) ? !/\[\d\]$/.test(me) && baseName(nn) === mb : nn === mb); }))
       // 「シリーズとは?」のような、素材も条件も書かれていないまとまりは出さない
-      .filter(e => (e.mats || []).length || (e.npcMats || []).length || Object.keys(e.rowMats || {}).length || Object.keys(e.rules || {}).length || Object.keys(e.slots || {}).length);
+      .filter(e => (e.mats || []).length || (e.npcMats || []).length || Object.keys(e.rowMats || {}).length || Object.keys(e.rules || {}).length || Object.keys(e.slots || {}).length || Object.keys(e.rowInfo || {}).length || (e.info && e.text));
     if (!hits.length) return; // 該当なしなら、元のレイアウトのまま何も足さない
     const box = enchantBox();
     if (!box) return;
@@ -781,6 +1005,14 @@
         if (k === '失敗時' && /消滅|消失|破壊|壊/.test(v)) { val.style.cssText = 'color:#c22;font-weight:bold'; }
         r.append(b, val); sec.appendChild(r);
       });
+      { // 手数料・材料・対象NPCなど、公式の表の行(素材の個数を読み取っていないページ)
+        const rk = Object.keys(h.rowInfo || {}).find(k => norm(k) === me) || Object.keys(h.rowInfo || {}).find(k => baseName(norm(k)) === mb);
+        (rk ? h.rowInfo[rk] : []).forEach(([k, v]) => {
+          const r = document.createElement('div'); r.style.cssText = 'font-size:12px;margin:1px 0';
+          if (k) { const b = document.createElement('b'); b.textContent = k + ': '; b.style.color = '#555'; r.appendChild(b); }
+          r.appendChild(document.createTextNode(v)); sec.appendChild(r);
+        });
+      }
       const shown = h.text || h.intro || '';
       if (shown) { // 公式の説明文は、気になる人だけ開く
         const dt = document.createElement('details'); dt.style.cssText = 'font-size:11px;color:#777;margin:2px 0';
@@ -821,7 +1053,7 @@
           });
           total.textContent = '材料合計: ' + yen(sumv) + (fee ? '(手数料 ' + yen(fee) + ' 含む)' : '') + (unknown ? ' ※相場なし' + unknown + '種は除く' : '');
         });
-      } else {
+      } else if (!h.info) {
         const n = document.createElement('div'); n.style.cssText = 'font-size:12px;color:#a60'; n.textContent = '公式ページに素材の記載が見つかりませんでした。公式ゲームガイドで確認してください。'; sec.appendChild(n);
       }
       // スロットごとに付けられるエンチャの一覧(アコーディオン)
@@ -829,7 +1061,7 @@
       if (sk) {
         const head = document.createElement('div');
         head.style.cssText = 'font-size:12px;font-weight:bold;margin-top:8px';
-        head.textContent = 'スロット別の付くエンチャ';
+        head.textContent = h.slotLabel || 'スロット別の付くエンチャ';
         sec.appendChild(head);
         Object.entries(h.slots[sk]).forEach(([slot, list]) => {
           const d = document.createElement('details'); d.className = 'ro-slot';
