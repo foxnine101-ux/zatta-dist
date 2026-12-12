@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         RO相場自動記録
 // @namespace    ro-price-logger
-// @version      1.9.3
+// @version      1.9.4
 // @description  RO公式ツールのアイテムページで、取引相場の自動記録・価格推移グラフ・エンチャント素材早引き(相場でコスト計算)と相場予想を行う
 // @match        https://rotool.gungho.jp/item/*
 // @run-at       document-idle
@@ -452,7 +452,7 @@
 
   // 公式ページを「見出し単位のまとまり」に分け、装備名([1]など付きの名前)・素材(「名前 N個」)・本文を取り出す。
   // 表の行の先頭セルに装備名が1つだけある行は、その装備専用の素材(rowMats)として扱う。
-  const IDX_VER = 11; // buildEntriesの出力形式を変えたら上げる(古い保存データを自動で取り直す)
+  const IDX_VER = 12; // buildEntriesの出力形式を変えたら上げる(古い保存データを自動で取り直す)
   const NAME_RE = /[^\s「」、,]+\[\d\]/g;
   // 「[シャドウ] ○○」のように先頭に[タグ]が付く名前(末尾の[0]などは無いこともある)
   const TAG_RE = /\[[^\]\d\s][^\]\s]*\]\s?[^\s「」、,\[]+(?:\[\d\])?/g;
@@ -572,6 +572,47 @@
   const MARK_RE = /^[◯○◎△×✕✖－ー\-―]$/;
   // 公式の文章に「クリス」のように[1]なしで書かれている対象(装備名の表が無いページ)。装備ページの名前と([1]を除いて)照らし合わせる
   const INFO_NAMES = { 'クリスエンチャント': ['クリス'], 'トリプルヒドゥンスロットエンチャント': ['野生のブーツ', '猛獣の鈴', '野生の尻尾', 'エルディカスティスの光'] };
+  // rowInfo の「材料」「手数料」などの行を、読める書き方なら素材の個数(rowMats)と手数料(rowFees)にする。
+  // 1行でも読めない書き方(※付き・条件付きなど)があれば、その行は今まで通り文字のまま rowInfo に残す。
+  // 素材が1つも読めない装備では、手数料も文字のまま残す(合計を出すのは素材があるときだけなので)。
+  function numericMats(rowInfo) {
+    const rowMats = {}, rowFees = {};
+    const mn = (v, unit) => {
+      const t = v.normalize('NFKC').trim();
+      const m = t.match(/^[「]?([^「」\d][^「」]*?)[」]?\s*[x×]?\s*(\d[\d,]*)\s*(個|枚|つ|本)?$/);
+      if (!m || /^[\d,+\s]+$/.test(m[1]) || m[1].trim().length < 2 || /\[\d\]$/.test(m[1])) return null;
+      const q = +m[2].replace(/,/g, ''); return q > 0 ? { name: m[1].trim(), qty: q } : null;
+    };
+    const feeOf = t => { const m = t.normalize('NFKC').trim().match(/^([\d,]+)\s*(万|億)?\s*(?:zeny|ゼニー)?$/i); return m && (m[2] || /zeny|ゼニー/i.test(t) || /^[\d,]{5,}$/.test(m[1])) ? +m[1].replace(/,/g, '') * (m[2] === '億' ? 100000000 : m[2] ? 10000 : 1) : null; };
+    Object.keys(rowInfo).forEach(n => {
+      const keep = [], mats = []; let fee = null; const used = [];
+      rowInfo[n].forEach(line => {
+        const [lb0, v0] = line, lb = lb0.normalize('NFKC'), v = v0.normalize('NFKC').trim();
+        if (/入手|売却|交換対象|成功|精錬値|※/.test(lb + v) && !/必要/.test(lb)) { keep.push(line); return; }
+        let got = null;
+        let m = lb.match(/「([^」]+)」/);
+        if (/^[\d,]+$/.test(v) && m && /個数/.test(lb) && /必要/.test(lb)) { const q = +v.replace(/,/g, ''); if (q > 0 && m[1].length >= 2) got = { mats: [{ name: m[1].replace(/^「|」$/g, ''), qty: q }] }; }
+        else if (/^[\d,]+\s*(個|枚)$/.test(v) && /手数料/.test(lb) && (m = lb.match(/[(（]([^()（）]+)[)）]/))) { got = { mats: [{ name: m[1], qty: +v.replace(/[^\d]/g, '') }] }; }
+        else if (/材料|素材|魂必要数|手数料/.test(lb)) {
+          const ms = [], fs_ = []; let ok = true;
+          v.split(/[、+＋]/).map(x => x.trim()).filter(Boolean).forEach(p => {
+            const fe = /手数料|zeny/i.test(lb + p) ? feeOf(p.replace(/\s*zeny$/i, '')) : null;
+            const zz = p.match(/^([\d,]+)\s*(万)?\s*zeny$/i);
+            if (zz) fs_.push(+zz[1].replace(/,/g, '') * (zz[2] ? 10000 : 1));
+            else if (fe != null && /手数料/.test(lb)) fs_.push(fe);
+            else { const mt = mn(p); if (mt) ms.push(mt); else { const all = [...p.matchAll(/([^\s「」]+?)\s*(\d[\d,]*)\s*(?:個|枚)/g)]; if (all.length && all.map(x => x[0]).join(' ').replace(/\s+/g, '') === p.replace(/\s+/g, '')) all.forEach(x => ms.push({ name: x[1], qty: +x[2].replace(/,/g, '') })); else ok = false; } }
+          });
+          if (ok && (ms.length || fs_.length)) got = { mats: ms, fee: fs_.length ? fs_.reduce((a, b) => a + b, 0) : null };
+        }
+        if (got) { used.push(line); got.mats.forEach(x => { if (!mats.some(y => y.name === x.name)) mats.push(x); }); if (got.fee != null) fee = (fee || 0) + got.fee; }
+        else keep.push(line);
+      });
+      if (mats.length) { rowMats[n] = mats; if (fee != null) rowFees[n] = fee; rowInfo[n] = keep; }
+      else if (fee != null) { /* 素材なしの手数料は文字のまま */ }
+      if (!rowInfo[n].length) delete rowInfo[n];
+    });
+    return { rowMats, rowFees };
+  }
   function buildInfo(doc, family, pageUrl) {
     const root = doc.querySelector('#main3column') || doc.body;
     const sections = []; // 見出し(h3)ごとのまとまり
@@ -736,7 +777,8 @@
       const own = s.effects.filter(f => f.list.length), use = own.length ? own : (withItems.length === 1 ? eff : []);
       o.items.forEach(n => { if (Object.keys(o.slots[n] || {}).length || !use.length) return; const sl = {}; use.slice(0, 12).forEach(f => { sl[f.label || '効果'] = f.list; }); o.slots[n] = sl; });
     });
-    return out.filter(o => o.text || Object.keys(o.rowInfo).length || Object.values(o.slots).some(m => Object.keys(m).length));
+    out.forEach(o => { const r = numericMats(o.rowInfo); o.rowMats = r.rowMats; o.rowFees = r.rowFees; });
+    return out.filter(o => o.text || Object.keys(o.rowInfo).length || Object.keys(o.rowMats).length || Object.values(o.slots).some(m => Object.keys(m).length));
   }
 
   function buildEntries(doc, family, pageUrl) {
@@ -1019,7 +1061,7 @@
         const sm = document.createElement('summary'); sm.textContent = '公式の説明';
         const tx = document.createElement('div'); tx.style.whiteSpace = 'pre-wrap'; tx.textContent = shown.length > 400 ? shown.slice(0, 400) + '…' : shown;
         dt.append(sm, tx); sec.appendChild(dt);
-      }      const key = Object.keys(h.rowMats || {}).find(k => norm(k) === me);
+      }      const key = Object.keys(h.rowMats || {}).find(k => norm(k) === me) || (h.info ? Object.keys(h.rowMats || {}).find(k => baseName(norm(k)) === mb) : null);
       let mats = (key && h.rowMats[key]) || h.mats || [];
       const ref = !mats.length && (h.npcMats || []).length > 0;
       if (ref) mats = h.npcMats;
