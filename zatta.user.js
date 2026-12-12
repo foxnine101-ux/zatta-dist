@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         RO相場自動記録
 // @namespace    ro-price-logger
-// @version      1.9.1
+// @version      1.9.2
 // @description  RO公式ツールのアイテムページで、取引相場の自動記録・価格推移グラフ・エンチャント素材早引き(相場でコスト計算)と相場予想を行う
 // @match        https://rotool.gungho.jp/item/*
 // @run-at       document-idle
@@ -369,7 +369,9 @@
   const SOURCES = [
     ['スペシャルエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/special-enchant.html'],
     ['ファロスエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/pharos-enchant.html'],
-    ['シャドウエンチャント(神秘の館)', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/house-of-Mysteries'],
+    // 神秘の館はNPCごとに種類が違う(シーズンエンチャント・シーズナルシャドウ・特別な精錬・交換)ので、表示名は mysteryFam で決める
+    ['神秘の館', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/house-of-Mysteries.html'],
+    ['白の騎士団エンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/whiteknight-enchant.html'],
     ['天体図書館エンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/equip-powerup/4th-lib.html'],
     ['タナトスの記憶アクセサリー', 'https://ragnarokonline.gungho.jp/gameguide/system/expand-item/thanatosmemory-accessories.html'],
     ['フィデスエンチャント', 'https://ragnarokonline.gungho.jp/gameguide/system/expand-item/fides.html'],
@@ -413,7 +415,7 @@
 
   // 公式ページを「見出し単位のまとまり」に分け、装備名([1]など付きの名前)・素材(「名前 N個」)・本文を取り出す。
   // 表の行の先頭セルに装備名が1つだけある行は、その装備専用の素材(rowMats)として扱う。
-  const IDX_VER = 9; // buildEntriesの出力形式を変えたら上げる(古い保存データを自動で取り直す)
+  const IDX_VER = 10; // buildEntriesの出力形式を変えたら上げる(古い保存データを自動で取り直す)
   const NAME_RE = /[^\s「」、,]+\[\d\]/g;
   // 「[シャドウ] ○○」のように先頭に[タグ]が付く名前(末尾の[0]などは無いこともある)
   const TAG_RE = /\[[^\]\d\s][^\]\s]*\]\s?[^\s「」、,\[]+(?:\[\d\])?/g;
@@ -453,34 +455,85 @@
       });
     });
     const hdr = (grid[0] || []).map(c => c ? clean(c.textContent) : '');
-    const ic = hdr.findIndex(h => /対象アイテム/.test(h));
+    // 装備名の列は「対象アイテム」。神秘の館は「エンチャント部位」の列に「武器」と装備名が並ぶので、そこでは装備名だけを拾う
+    let ic = hdr.findIndex(h => /対象アイテム/.test(h));
+    const byPart = ic < 0;
+    if (byPart) ic = hdr.findIndex(h => /^エンチャント部位$/.test(h));
     const sc = hdr.findIndex(h => /対象箇所|対象スロット/.test(h));
     const cc = hdr.findIndex(h => /内容|効果/.test(h));
-    if (ic < 0 || sc < 0 || cc < 0) return [];
     const found = [];
-    grid.slice(1).forEach(row => {
-      const i = row[ic], s = row[sc], c = row[cc];
-      if (!i || !s || !c || i === s || s === c) return;
-      const slot = cellLines(s).join(' ');
-      const list = cellLines(c).flatMap(t => /。/.test(t) ? [t] : splitList(t)).map(clean).filter(Boolean); // 説明文(。を含む)は区切らない
+    // namesOnly: 装備名([1]付きの名前)の行だけを拾う。条件の行(「エンチャント成功率」「その他」など)が同じ表に混ざる形で、見出し語を装備名にしないため
+    const put = (iCell, slot, list, namesOnly) => {
       if (!slot || !list.length) return;
-      cellLines(i).forEach(line => {
+      cellLines(iCell).forEach(line => {
         const names = namesIn(line);
-        (names.length ? names : [norm(line)]).forEach(n => {
+        (names.length ? names : byPart || namesOnly ? [] : [norm(line)]).forEach(n => {
           const slots = into[n] = into[n] || {};
           const have = slots[slot] = slots[slot] || [];
           list.forEach(v => { if (!have.includes(v)) have.push(v); });
           found.push(n);
         });
       });
+    };
+    const listOf = c => cellLines(c).flatMap(t => /。/.test(t) ? [t] : splitList(t)).map(clean).filter(Boolean); // 説明文(。を含む)は区切らない
+    if (ic < 0) return [];
+    if (sc < 0 || cc < 0) {
+      // 「対象アイテム | 第1エンチャント (第2スロット) | 第2エンチャント (第3スロット) …」のように、スロットごとに列が分かれた表(白の騎士団)
+      const cols = hdr.map((h, j) => j !== ic && /^第\s*\d+\s*(?:エンチャント|スロット)/.test(norm(h)) ? j : -1).filter(j => j >= 0);
+      if (byPart || !cols.length) return [];
+      grid.slice(1).forEach(row => cols.forEach(j => {
+        const i = row[ic], c = row[j];
+        if (!i || !c || i === c) return;
+        const h = norm(hdr[j]);
+        put(i, (h.match(/第\s*\d+\s*スロット/) || [h])[0].replace(/\s+/g, ''), listOf(c), true);
+      }));
+      return found;
+    }
+    grid.slice(1).forEach(row => {
+      const i = row[ic], s = row[sc], c = row[cc];
+      if (!i || !s || !c || i === s || s === c) return;
+      put(i, cellLines(s).join(' '), listOf(c));
     });
     return found;
   }
 
+  // 神秘の館の表示名。NPCごとに種類が違うので、見出しと説明文から決める(公式の呼び方に合わせる)
+  function mysteryFam(g) {
+    const head = (g.title || '') + ' ' + (g.npc || ''), all = head + ' ' + (g.text || '');
+    if (/特別な精錬/.test(head)) return '特別な精錬(神秘の館)';
+    if (/シーズナルシャドウ/.test(all)) return 'シーズナルシャドウエンチャント(神秘の館)';
+    if (/特別な精錬/.test(all)) return '特別な精錬(神秘の館)';
+    if (!(g.rules || {}).rate && Object.keys(g.rowMats || {}).length) return '交換(神秘の館)';
+    return 'シーズンエンチャント(神秘の館)';
+  }
+  // <p> ではなく <div> などに直接書かれた文(白の騎士団の「NPC「ニョッキ」に…を渡すと行えます」など)を拾うための判定
+  const BLOCKS = 'p,div,table,ul,ol,dl,li,h1,h2,h3,h4,h5,h6,section,article,form';
+  const leafText = e => {
+    if (e.closest('table,p') || e.querySelector(BLOCKS)) return '';
+    const t = clean(e.textContent);
+    const a = e.querySelector('a');
+    if (a && clean(a.textContent) === t) return ''; // リンクだけの行(メニュー・関連ページ)は本文ではない
+    return t.length >= 13 || /[「。]/.test(t) ? t : ''; // 「グループ1 ▼」のような短い見出しは本文にしない
+  };
+
   function buildEntries(doc, family, pageUrl) {
     const root = doc.querySelector('#main3column') || doc.body;
     const out = []; let h3 = '', h3id = '', h4 = '', intro = '', rules = {}, paras = [], tables = [], gMats = [], rowMats = {}, rowFees = {}, items = new Set(), segs = [], slots = {};
+    const pageMats = []; // 装備名の無いまとまりに書かれた素材(「やり方」の見出しにだけ素材が書かれ、対象装備は別の見出しにあるページ用)
     const addMat = (arr, m) => { if (m && !arr.some(x => x.name === m.name)) arr.push(m); };
+    const addPara = (t, withItems) => {
+      paras.push(t);
+      if (segs.length) segs[segs.length - 1].notes.push(t); // 組の中の注意書きは、その組だけに付ける
+      const nt = t.normalize('NFKC');
+      if (withItems) namesIn(t).forEach(n => items.add(n));
+      nt.replace(/「([^」]+)」(?:を|×|x)?\s*(?:[0-9]+回につき)?\s*([0-9,]+)\s*個/g, (m, n, q) => { if (!/\[\d\]$/.test(n) && +q.replace(/,/g, '') > 0) addMat(gMats, { name: n, qty: +q.replace(/,/g, '') }); return m; });
+      // 「A」、「B」、「C」をそれぞれ250個ずつ
+      nt.replace(/((?:「[^」]+」\s*[、,と]?\s*)+)(?:を|×)?\s*それぞれ\s*([0-9,]+)\s*個/g, (m, list, q) => {
+        const qty = +q.replace(/,/g, '');
+        if (qty > 0) (list.match(/「[^」]+」/g) || []).map(x => x.slice(1, -1)).forEach(n => { if (!/\[\d\]$/.test(n)) addMat(gMats, { name: n, qty }); });
+        return m;
+      });
+    };
     const flush = () => {
       const base = { fam: family, npc: h3, url: pageUrl + (h3id ? '#' + h3id : ''), title: h4, intro, text: paras.join('\n').slice(0, 1500), tables: tables.filter(t => !/対象アイテム|部位種別/.test(t.name)).slice(0, 12) };
       if (items.size && (paras.length || tables.length)) {
@@ -489,20 +542,20 @@
           segs.forEach(sg => { if (sg.items.size) out.push(Object.assign({}, base, { text: paras.slice(0, sg.p0).concat(sg.notes).join('\n').slice(0, 1500), rules: sg.rules, items: [...sg.items], mats: sg.mats, slots: sg.slots, rowMats: {}, rowFees: {} })); });
         } else out.push(Object.assign({}, base, { rules, items: [...items], mats: gMats, slots: Object.assign({}, slots, segs[0] && segs[0].slots), rowMats, rowFees }));
       }
+      else if (!items.size && gMats.length && /NPC「/.test(paras.join(' '))) pageMats.push({ mats: gMats, npc: (paras.join(' ').match(/NPC「([^」]+)」/) || [])[1] });
       paras = []; tables = []; gMats = []; rowMats = {}; rowFees = {}; items = new Set(); rules = {}; segs = []; slots = {};
     };
-    root.querySelectorAll('h3,h4,p,table').forEach(e => {
+    root.querySelectorAll('h3,h4,p,table,div,li').forEach(e => {
       const tag = e.tagName;
       if (tag === 'H3') { flush(); h3 = clean(e.textContent); h3id = e.id || ''; h4 = ''; intro = ''; }
       else if (tag === 'H4') { if (!h4 && paras.length && !items.size) intro = paras.join('\n').slice(0, 400); flush(); h4 = clean(e.textContent); }
       else if (tag === 'P') {
         if (e.closest('table')) return;
         const t = clean(e.textContent); if (!t) return;
-        paras.push(t);
-        if (segs.length) segs[segs.length - 1].notes.push(t); // 組の中の注意書きは、その組だけに付ける
-        const nt = t.normalize('NFKC');
-        namesIn(t).forEach(n => items.add(n));
-        nt.replace(/「([^」]+)」(?:を|×|x)?\s*(?:[0-9]+回につき)?\s*([0-9,]+)\s*個/g, (m, n, q) => { if (!/\[\d\]$/.test(n) && +q.replace(/,/g, '') > 0) addMat(gMats, { name: n, qty: +q.replace(/,/g, '') }); return m; });
+        addPara(t, true);
+      } else if (tag === 'DIV' || tag === 'LI') {
+        // 装備名は拾わない(関連ページの一覧などで、関係ない装備が混ざらないように)。文と素材だけ
+        const t = leafText(e); if (t) addPara(t, false);
       } else {
         const ths = [...e.querySelectorAll('thead th')];
         const name = clean((ths[0] || e.querySelector('th,td') || {}).textContent);
@@ -570,6 +623,14 @@
     const byNpc = {};
     out.forEach(g => { if (g.npc && g.mats.length) byNpc[g.npc] = byNpc[g.npc] || g.mats; });
     out.forEach(g => { g.npcMats = g.mats.length ? [] : (byNpc[g.npc] || []); });
+    // 素材が「やり方」の見出しにだけ書かれているページ(白の騎士団): ページに素材の組が1つだけなら、素材の無い項目に持たせる
+    const pm = pageMats.filter((m, i) => pageMats.findIndex(x => JSON.stringify(x) === JSON.stringify(m)) === i);
+    if (pm.length === 1) out.forEach(g => {
+      if (g.mats.length || g.npcMats.length || Object.keys(g.rowMats || {}).length) return;
+      g.npcMats = pm[0].mats;
+      if (!g.title && pm[0].npc) g.title = pm[0].npc; // 見出しに装備の一覧しかないときは、NPC名を出す(白の騎士団 / ニョッキ)
+    });
+    if (family === '神秘の館') out.forEach(g => { g.fam = mysteryFam(g); });
     return out;
   }
 
