@@ -1,7 +1,7 @@
 ﻿// ==UserScript==
 // @name         RO相場自動記録
 // @namespace    ro-price-logger
-// @version      1.9.4
+// @version      1.9.5
 // @description  RO公式ツールのアイテムページで、取引相場の自動記録・価格推移グラフ・エンチャント素材早引き(相場でコスト計算)と相場予想を行う
 // @match        https://rotool.gungho.jp/item/*
 // @run-at       document-idle
@@ -452,7 +452,7 @@
 
   // 公式ページを「見出し単位のまとまり」に分け、装備名([1]など付きの名前)・素材(「名前 N個」)・本文を取り出す。
   // 表の行の先頭セルに装備名が1つだけある行は、その装備専用の素材(rowMats)として扱う。
-  const IDX_VER = 12; // buildEntriesの出力形式を変えたら上げる(古い保存データを自動で取り直す)
+  const IDX_VER = 13; // buildEntriesの出力形式を変えたら上げる(古い保存データを自動で取り直す)
   const NAME_RE = /[^\s「」、,]+\[\d\]/g;
   // 「[シャドウ] ○○」のように先頭に[タグ]が付く名前(末尾の[0]などは無いこともある)
   const TAG_RE = /\[[^\]\d\s][^\]\s]*\]\s?[^\s「」、,\[]+(?:\[\d\])?/g;
@@ -481,16 +481,7 @@
   };
   const splitList = t => t.match(/(?:[^、(（)）]|[(（][^)）]*[)）]?|[)）])+/g) || [];
   function readSlots(table, into) {
-    const grid = [];
-    [...table.querySelectorAll('tr')].forEach((tr, y) => {
-      grid[y] = grid[y] || [];
-      let x = 0;
-      [...tr.children].forEach(c => {
-        while (grid[y][x]) x++;
-        for (let dy = 0; dy < (c.rowSpan || 1); dy++) for (let dx = 0; dx < (c.colSpan || 1); dx++) (grid[y + dy] = grid[y + dy] || [])[x + dx] = c;
-        x += c.colSpan || 1;
-      });
-    });
+    const grid = gridOf(table);
     const hdr = (grid[0] || []).map(c => c ? clean(c.textContent) : '');
     // 装備名の列は「対象アイテム」。神秘の館は「エンチャント部位」の列に「武器」と装備名が並ぶので、そこでは装備名だけを拾う
     let ic = hdr.findIndex(h => /対象アイテム/.test(h));
@@ -532,6 +523,35 @@
       put(i, cellLines(s).join(' '), listOf(c));
     });
     return found;
+  }
+
+  // 深淵の回廊のように、装備名と部位の表(対象アイテム | 装備部位)と、部位ごとのエンチャ表(エンチャント部位 | 対象スロット | 効果)が別々に並ぶ形。
+  // 前者を { 装備名: 部位 } に、後者を { 部位: { スロット名: [エンチャ名…] } } にして、あとで部位でつなぐ。
+  const partHdr = table => { const g = gridOf(table); return { grid: g, hdr: (g[0] || []).map(c => c ? clean(c.textContent) : '') }; };
+  function readPartOf(table, into) {
+    const { grid, hdr } = partHdr(table);
+    const ic = hdr.findIndex(h => /対象アイテム/.test(h)), pc = hdr.findIndex(h => /^装備部位$/.test(h));
+    if (ic < 0 || pc < 0 || hdr.some(h => /対象箇所|対象スロット/.test(h))) return;
+    grid.slice(1).forEach(row => {
+      const i = row[ic], p = row[pc]; if (!i || !p || i === p) return;
+      const part = norm(p.textContent);
+      cellLines(i).forEach(line => namesIn(line).forEach(n => { into[n] = part; }));
+    });
+  }
+  function readPartSlots(table) {
+    const { grid, hdr } = partHdr(table);
+    const pc = hdr.findIndex(h => /^エンチャント部位$/.test(h)), sc = hdr.findIndex(h => /^対象スロット$/.test(h)), cc = hdr.findIndex(h => /^効果$/.test(h));
+    if (pc < 0 || sc < 0 || cc < 0 || hdr.some(h => /対象アイテム/.test(h))) return null;
+    const out = {};
+    grid.slice(1).forEach(row => {
+      const p = row[pc], s = row[sc], c = row[cc]; if (!p || !s || !c) return;
+      const part = norm(p.textContent), slot = cellLines(s).join(' ');
+      const list = cellLines(c).flatMap(t => /。/.test(t) ? [t] : splitList(t)).map(clean).filter(Boolean);
+      if (!part || !slot || !list.length) return;
+      const have = ((out[part] = out[part] || {})[slot] = (out[part][slot] || []));
+      list.forEach(v => { if (!have.includes(v)) have.push(v); });
+    });
+    return Object.keys(out).length ? out : null;
   }
 
   // 神秘の館の表示名。NPCごとに種類が違うので、見出しと説明文から決める(公式の呼び方に合わせる)
@@ -784,7 +804,7 @@
   function buildEntries(doc, family, pageUrl) {
     if (INFO_FAMS.has(family)) return buildInfo(doc, family, pageUrl);
     const root = doc.querySelector('#main3column') || doc.body;
-    const out = []; let h3 = '', h3id = '', h4 = '', intro = '', rules = {}, paras = [], tables = [], gMats = [], rowMats = {}, rowFees = {}, items = new Set(), segs = [], slots = {};
+    const out = []; let h3 = '', h3id = '', h4 = '', intro = '', rules = {}, paras = [], tables = [], gMats = [], rowMats = {}, rowFees = {}, items = new Set(), segs = [], slots = {}, partOf = {};
     const pageMats = []; // 装備名の無いまとまりに書かれた素材(「やり方」の見出しにだけ素材が書かれ、対象装備は別の見出しにあるページ用)
     const addMat = (arr, m) => { if (m && !arr.some(x => x.name === m.name)) arr.push(m); };
     const addPara = (t, withItems) => {
@@ -809,7 +829,7 @@
         } else out.push(Object.assign({}, base, { rules, items: [...items], mats: gMats, slots: Object.assign({}, slots, segs[0] && segs[0].slots), rowMats, rowFees }));
       }
       else if (!items.size && gMats.length && /NPC「/.test(paras.join(' '))) pageMats.push({ mats: gMats, npc: (paras.join(' ').match(/NPC「([^」]+)」/) || [])[1] });
-      paras = []; tables = []; gMats = []; rowMats = {}; rowFees = {}; items = new Set(); rules = {}; segs = []; slots = {};
+      paras = []; tables = []; gMats = []; rowMats = {}; rowFees = {}; items = new Set(); rules = {}; segs = []; slots = {}; partOf = {};
     };
     root.querySelectorAll('h3,h4,p,table,div,li').forEach(e => {
       const tag = e.tagName;
@@ -867,6 +887,18 @@
         let seg = null;
         if (isRule) { seg = { mats: [], rules: {}, items: new Set(), slots: {}, p0: segs.length ? segs[0].p0 : paras.length, notes: [] }; segs.push(seg); }
         else if (segs.length) seg = segs[segs.length - 1];
+        readPartOf(e, partOf);
+        const partSlots = readPartSlots(e);
+        if (partSlots) {
+          // 王墓エリア②の「アクセサリー(2)」のように、部位の表に無い呼び名は「(2)」を除いた部位で探す
+          Object.entries(partOf).forEach(([n, part]) => {
+            const m = partSlots[part] || partSlots[part.replace(/\(\d\)$/, '')]; if (!m) return;
+            const into = seg ? seg.slots : slots, sl = into[n] = into[n] || {};
+            Object.entries(m).forEach(([slot, v]) => { const have = sl[slot] = sl[slot] || []; v.forEach(x => { if (!have.includes(x)) have.push(x); }); });
+            items.add(n); if (seg) seg.items.add(n);
+          });
+          partOf = {};
+        }
         readSlots(e, seg ? seg.slots : slots).forEach(n => { items.add(n); if (seg) seg.items.add(n); });
         trs.forEach(tr => {
           const cells = [...tr.children].map(x => clean(x.textContent));
